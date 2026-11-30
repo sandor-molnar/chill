@@ -1,0 +1,53 @@
+# Csend – iOS és Android build felhős gépen.
+# iOS: aláíratlan .ipa készül macOS-en; ezt a Sideloadly írja alá Windowson
+# az ingyenes Apple ID-vel, és telepíti a csatlakoztatott iPhone-ra.
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/build.yml']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.50.1', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter test
+
+  ios:
+    needs: test
+    runs-on: macos-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.50.1', channel: stable, cache: true }
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Aláíratlan .ipa összecsomagolása
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa && zip -qry ../Csend.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: Csend-ios, path: app/build/Csend.ipa, retention-days: 30 }
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.50.1', channel: stable, cache: true }
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with: { name: Csend-android, path: app/build/app/outputs/flutter-apk/app-release.apk, retention-days: 30 }
